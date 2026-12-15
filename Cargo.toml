@@ -1,0 +1,34 @@
+[package]
+name = "vapor"
+description = "Legendary-style command-line front end for the Aurora Steam engine: login, list, install, verify, launch Steam games headlessly"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+homepage = "https://github.com/ByPythonCoder/vapor"
+repository = "https://github.com/ByPythonCoder/vapor"
+
+[[bin]]
+name = "vapor"
+path = "src/main.rs"
+
+# The Aurora engine crates come from the pinned `aurora/` submodule
+# (mollie2999/Aurora). Bump the submodule to update the engine:
+#   git -C aurora fetch && git -C aurora checkout <tag-or-sha>
+# then commit the new gitlink. See README.md.
+[dependencies]
+client = { path = "aurora/crates/client" }
+local = { path = "aurora/crates/local" }
+model = { path = "aurora/crates/model" }
+store = { path = "aurora/crates/store" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls", "http2", "query", "form", "multipart", "cookies"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+qrcode = { version = "0.14", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

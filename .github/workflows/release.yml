@@ -1,0 +1,48 @@
+name: Release
+
+# Publishes vapor + steamhost binaries for ESGO's tool downloader.
+# Tag a release with v* (e.g. v0.1.0) or run manually via workflow_dispatch.
+# Aurora engine version is whatever the `aurora/` submodule points at -
+# bump it in a commit before tagging.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build vapor + steamhost
+        run: |
+          cargo build --release
+          cargo build --release --manifest-path aurora/Cargo.toml -p steamhost
+          mkdir -p dist
+          cp target/release/vapor dist/vapor-linux-x86_64
+          cp aurora/target/release/steamhost dist/steamhost-linux-x86_64
+          (cd dist && sha256sum vapor-linux-x86_64 steamhost-linux-x86_64 > SHA256SUMS.txt)
+          # GitHub's API also exposes a digest per asset; ESGO verifies it
+          # when present. Local SHA256SUMS.txt is for humans.
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: dist/*
+          generate_release_notes: true
