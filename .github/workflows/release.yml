@@ -29,12 +29,13 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
-      # Native build deps for the Aurora engine crates on Linux
-      # (libudev for device enumeration, OpenSSL for reqwest native-tls).
+      # Native build deps for the Aurora engine crates on Linux:
+      # libdbus-1-dev (libdbus-sys, via keyring's Secret Service backend),
+      # libssl-dev + pkg-config (openssl-sys, via reqwest native-tls).
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libudev-dev libssl-dev pkg-config
+          sudo apt-get install -y libdbus-1-dev libssl-dev pkg-config
 
       - name: Build vapor + steamhost
         run: |
