@@ -3153,6 +3153,10 @@ async fn main() -> std::process::ExitCode {
             rest.push(tok.clone());
         } else if !past_dd && (tok == "-y" || tok == "--yes") {
             cfg.yes = true;
+        } else if !past_dd && tok == "--json" {
+            cfg.json = true;
+        } else if !past_dd && tok == "--debug" {
+            cfg.debug = true;
         } else {
             rest.push(tok.clone());
         }
