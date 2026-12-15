@@ -23,7 +23,10 @@ To install into ESGO's tool bin dir (vapor + the `steamhost` helper it
 launches games through):
 
 ```sh
-./build-vapor.sh   # installs to ~/.local/share/esgo/bin (VAPOR_INSTALL_DIR overrides)
+./build-vapor.sh   # downloads/updates the aurora submodule to latest main,
+                   # builds vapor + steamhost, installs to
+                   # ~/.local/share/esgo/bin (VAPOR_INSTALL_DIR overrides;
+                   # NO_UPDATE_AURORA=1 builds the pinned submodule as-is)
 ```
 
 `steamhost` must sit **next to** the vapor binary: it is Aurora's
