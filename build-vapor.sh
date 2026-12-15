@@ -5,9 +5,29 @@
 # Usage:
 #   ./build-vapor.sh
 #   VAPOR_INSTALL_DIR=/some/dir ./build-vapor.sh
+#   UPDATE_AURORA=1 ./build-vapor.sh   # fetch latest aurora main first
+#
+# The script does NOT download or update Aurora by itself: the aurora/
+# submodule must already be present (git clone --recurse-submodules, or
+# `git submodule update --init aurora`). By default it builds against
+# the pinned submodule commit, so rebuilds are reproducible. With
+# UPDATE_AURORA=1 it fetches and checks out origin/main in the submodule
+# working tree before building (the gitlink change stays uncommitted
+# until you review and commit it).
 set -euo pipefail
 
 cd "$(dirname "$0")"
+
+if [ ! -f aurora/Cargo.toml ]; then
+    echo "error: aurora/ submodule not found - run: git submodule update --init aurora" >&2
+    exit 1
+fi
+
+if [ "${UPDATE_AURORA:-0}" = "1" ]; then
+    echo "Updating aurora submodule to latest origin/main..."
+    git -C aurora fetch origin
+    git -C aurora checkout origin/main
+fi
 
 if [ -f "$HOME/.cargo/env" ]; then
     # shellcheck disable=SC1091
