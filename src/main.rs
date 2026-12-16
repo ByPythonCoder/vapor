@@ -38,9 +38,10 @@ Commands:
                     $VAPOR_REFRESH_TOKEN (or --token-stdin) and validates it.
   status [--offline]
                     Show saved accounts and who is signed in.
-  list [--offline] [--include-dlc] [--json]
-                    List games owned by the signed-in account.
-  list-installed [--json] [--show-dirs]
+  list [--offline] [--include-dlc] [--slim] [--json]
+                    List games owned by the signed-in account. --slim reduces
+                    --json entries to app_id, name and kind.
+  list-installed [--json] [--slim] [--show-dirs]
                     List games installed on this machine (no login needed).
   search <term...> [--json] [--limit N] [--country US] [--language english]
                     Search the store by name (no login needed).
@@ -854,8 +855,17 @@ async fn cmd_status(cfg: &Cfg, rest: &[String]) -> i32 {
     0
 }
 
+/// Project a serialized record down to `keep` fields (slim JSON output).
+fn slim_json<T: serde::Serialize>(value: &T, keep: &[&str]) -> serde_json::Value {
+    let mut v = serde_json::to_value(value).unwrap_or(serde_json::Value::Null);
+    if let serde_json::Value::Object(map) = &mut v {
+        map.retain(|k, _| keep.iter().any(|field| field == k));
+    }
+    v
+}
+
 async fn cmd_list(cfg: &Cfg, rest: &[String]) -> i32 {
-    let p = match parse_rest(rest, &["account"], &["offline", "include-dlc"]) {
+    let p = match parse_rest(rest, &["account"], &["offline", "include-dlc", "slim"]) {
         Ok(p) => p,
         Err(e) => {
             eprintln!("error: {e}");
@@ -883,11 +893,22 @@ async fn cmd_list(cfg: &Cfg, rest: &[String]) -> i32 {
         .collect();
     shown.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     if cfg.json {
-        let list: Vec<&OwnedApp> = shown.clone();
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&list).unwrap_or_default()
-        );
+        if p.has("slim") {
+            let list: Vec<serde_json::Value> = shown
+                .iter()
+                .map(|a| slim_json(a, &["app_id", "name", "kind"]))
+                .collect();
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&list).unwrap_or_default()
+            );
+        } else {
+            let list: Vec<&OwnedApp> = shown.clone();
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&list).unwrap_or_default()
+            );
+        }
     } else {
         for a in &shown {
             println!("{:>8}  {}  [{}]", a.app_id, a.name, a.kind);
@@ -898,7 +919,7 @@ async fn cmd_list(cfg: &Cfg, rest: &[String]) -> i32 {
 }
 
 fn cmd_list_installed(cfg: &Cfg, rest: &[String]) -> i32 {
-    let p = match parse_rest(rest, &[], &["show-dirs"]) {
+    let p = match parse_rest(rest, &[], &["show-dirs", "slim"]) {
         Ok(p) => p,
         Err(e) => {
             eprintln!("error: {e}");
@@ -917,10 +938,22 @@ fn cmd_list_installed(cfg: &Cfg, rest: &[String]) -> i32 {
         }
     };
     if cfg.json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&state.games).unwrap_or_default()
-        );
+        if p.has("slim") {
+            let list: Vec<serde_json::Value> = state
+                .games
+                .iter()
+                .map(|g| slim_json(g, &["app_id", "name", "install_dir", "library"]))
+                .collect();
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&list).unwrap_or_default()
+            );
+        } else {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&state.games).unwrap_or_default()
+            );
+        }
         return 0;
     }
     for g in &state.games {
@@ -1114,6 +1147,17 @@ fn print_progress_download(s: &model::DownloadStatus) {
     let _ = std::io::stderr().flush();
 }
 
+/// Register an install target library (best-effort).
+///
+/// Mirrors what `move` does for its destination: without this the game
+/// stays invisible to list-installed/launch. A failure warns on stderr
+/// but must not block the download itself.
+fn register_library(library: &std::path::Path) {
+    if let Err(e) = local::add_library(library) {
+        eprintln!("warning: could not register library {}: {e}", library.display());
+    }
+}
+
 async fn cmd_install(cfg: &Cfg, rest: &[String]) -> i32 {
     let p = match parse_rest(
         rest,
@@ -1259,13 +1303,7 @@ async fn cmd_install(cfg: &Cfg, rest: &[String]) -> i32 {
             concurrency: max_workers.unwrap_or(8).clamp(1, 64),
         });
     }
-    // Register the target library up front so the game is visible to
-    // list-installed/launch (and Steam) once installed, like `move` does
-    // for its destination. A failure here is warned about but must not
-    // block the download itself.
-    if let Err(e) = local::add_library(&library) {
-        eprintln!("warning: could not register library {}: {e}", library.display());
-    }
+    register_library(&library);
     engine.send(Command::Install(req));
 
     loop {
@@ -2762,6 +2800,7 @@ _vapor() {
         launch|run) COMPREPLY=( $(compgen -W "--offline --no-cloud --skip-shaders --accept-anti-cheat --keep-local --keep-cloud --proton --dry-run --set-defaults --reset-defaults --account" -- "$cur") ) ;;
         auth|login) COMPREPLY=( $(compgen -W "--qr --delete --import-token --token-stdin --password-stdin --account" -- "$cur") ) ;;
         info) COMPREPLY=( $(compgen -W "--offline --country --language" -- "$cur") ) ;;
+        list|list-games) COMPREPLY=( $(compgen -W "--offline --include-dlc --slim --account" -- "$cur") ) ;;
         search) COMPREPLY=( $(compgen -W "--limit --country --language" -- "$cur") ) ;;
         files|list-files) COMPREPLY=( $(compgen -W "--hashlist" -- "$cur") ) ;;
         cloud-sync) COMPREPLY=( $(compgen -W "--keep-local --keep-cloud --account" -- "$cur") ) ;;
@@ -3378,5 +3417,72 @@ mod tests {
         assert_eq!(resolve_persona("alice", &personas).unwrap(), 111);
         assert_eq!(resolve_persona("bob", &personas).unwrap(), 222);
         assert!(resolve_persona("carol", &personas).is_err());
+    }
+
+    #[test]
+    fn slim_json_keeps_only_listed_fields() {
+        let v = serde_json::json!({
+            "app_id": 261550,
+            "name": "Mount & Blade II: Bannerlord",
+            "kind": "game",
+            "depots": [{"id": 228980}],
+            "branches": [{"name": "public"}],
+            "parent": null,
+        });
+        let slim = slim_json(&v, &["app_id", "name", "kind"]);
+        assert_eq!(
+            slim,
+            serde_json::json!({
+                "app_id": 261550,
+                "name": "Mount & Blade II: Bannerlord",
+                "kind": "game",
+            })
+        );
+        let p = parse_rest(
+            &["--slim".to_string()],
+            &["account"],
+            &["offline", "include-dlc", "slim"],
+        )
+        .unwrap();
+        assert!(p.has("slim"));
+    }
+
+    #[test]
+    fn register_library_writes_libraries_txt() {
+        // SAFETY: this is the only test touching env vars, and no other
+        // test reads the XDG dirs; originals are restored afterwards.
+        // HOME/XDG_CONFIG_HOME point at a temp dir so the real Steam
+        // libraryfolders.vdf is never synced from a test run.
+        let base = std::env::temp_dir().join(format!("vapor-register-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let prev_home = std::env::var_os("HOME");
+        let prev_xdg = std::env::var_os("XDG_CONFIG_HOME");
+        let prev_root = std::env::var_os("STEAM_ROOT");
+        unsafe {
+            std::env::set_var("HOME", base.join("home"));
+            std::env::set_var("XDG_CONFIG_HOME", base.join("config"));
+            std::env::remove_var("STEAM_ROOT");
+        }
+        let library = base.join("GamesLibrary");
+        register_library(&library);
+        let file = base.join("config/steaminrust/libraries.txt");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains(&library.display().to_string()));
+        assert!(library.join("steamapps").is_dir());
+        unsafe {
+            match &prev_home {
+                Some(v) => std::env::set_var("HOME", v),
+                None => std::env::remove_var("HOME"),
+            }
+            match &prev_xdg {
+                Some(v) => std::env::set_var("XDG_CONFIG_HOME", v),
+                None => std::env::remove_var("XDG_CONFIG_HOME"),
+            }
+            if let Some(v) = &prev_root {
+                std::env::set_var("STEAM_ROOT", v);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
