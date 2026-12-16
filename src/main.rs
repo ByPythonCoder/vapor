@@ -1259,6 +1259,13 @@ async fn cmd_install(cfg: &Cfg, rest: &[String]) -> i32 {
             concurrency: max_workers.unwrap_or(8).clamp(1, 64),
         });
     }
+    // Register the target library up front so the game is visible to
+    // list-installed/launch (and Steam) once installed, like `move` does
+    // for its destination. A failure here is warned about but must not
+    // block the download itself.
+    if let Err(e) = local::add_library(&library) {
+        eprintln!("warning: could not register library {}: {e}", library.display());
+    }
     engine.send(Command::Install(req));
 
     loop {
